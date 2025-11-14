@@ -12,73 +12,73 @@ from llama_index.embeddings.dashscope import DashScopeEmbedding
 from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.core.schema import BaseNode, TextNode
 
-from .request_models import request_vlm
+from .request_models import generate_vlm_response
 
 
 load_dotenv()
-dashscope_api_key               = os.getenv("DASHSCOPE_API_KEY")
-dashscope_base_url              = os.getenv("DASHSCOPE_BASE_URL")
-dashscope_llm_model_name        = os.getenv("DASHSCOPE_LLM_MODEL_NAME")
-dashscope_vlm_model_name        = os.getenv("DASHSCOPE_VLM_MODEL_NAME")
-dashscope_text_embed_model_name = os.getenv("DASHSCOPE_TEXT_EMBED_MODEL_NAME")
+ml_api_key               = os.getenv("ML_API_KEY")
+ml_base_url              = os.getenv("ML_BASE_URL")
+ml_llm_model_name        = os.getenv("ML_LLM_MODEL_NAME")
+ml_vlm_model_name        = os.getenv("ML_VLM_MODEL_NAME")
+ml_text_embed_model_name = os.getenv("ML_TEXT_EMBED_MODEL_NAME")
 
 embed_model = DashScopeEmbedding(
-    model_name=dashscope_text_embed_model_name,
-    api_key=dashscope_api_key,
-    base_url=dashscope_base_url,
+    model_name=ml_text_embed_model_name,
+    api_key=ml_api_key,
+    base_url=ml_base_url,
     embed_batch_size=10
 )
 
-def _html_table_to_markdown_rapid(html_table):
+def _convert_html_table_to_markdown(html_table):
     '''
-    html格式的表格表格解析为markdown
+    Parse HTML format table to markdown
     '''
     try:
-        # 使用 BeautifulSoup 解析 HTML
+        # Use BeautifulSoup to parse HTML
         soup = BeautifulSoup(html_table.strip(), 'html.parser')
         table = soup.find('table')
         if not table:
             raise ValueError("No <table> found in the HTML.")
 
-        # 初始化存储表格内容的矩阵
+        # Initialize matrix to store table content
         rows = []
         max_cols = 0
 
-        # 解析所有行
+        # Parse all rows
         for row in table.find_all('tr'):
             cells = []
             for cell in row.find_all(['td', 'th']):
-                rowspan = int(cell.get('rowspan', 1))  # 获取 rowspan
-                colspan = int(cell.get('colspan', 1))  # 获取 colspan
-                text = cell.get_text(strip=True)  # 获取单元格内容
+                rowspan = int(cell.get('rowspan', 1))  # Get rowspan
+                colspan = int(cell.get('colspan', 1))  # Get colspan
+                text = cell.get_text(strip=True)  # Get cell content
 
-                # 填充矩阵，支持跨行或跨列的单元格
+                # Fill matrix, support cells spanning rows or columns
                 for _ in range(colspan):
                     cells.append({'text': text, 'rowspan': rowspan})
             rows.append(cells)
-            max_cols = max(max_cols, len(cells))  # 更新列数
+            max_cols = max(max_cols, len(cells))  # Update column count
 
-        # 扩展矩阵，处理 rowspan 占用的单元格
+        # Expand matrix, handle cells occupied by rowspan
         expanded_rows = []
-        rowspan_tracker = [0] * max_cols  # 追踪每列的 rowspan
+        rowspan_tracker = [0] * max_cols  # Track rowspan for each column
         for row in rows:
             expanded_row = []
             col_idx = 0
             for cell in row:
-                # 跳过因 rowspan 导致的占位列
+                # Skip placeholder columns caused by rowspan
                 while col_idx < max_cols and rowspan_tracker[col_idx] > 0:
                     expanded_row.append(None)
                     rowspan_tracker[col_idx] -= 1
                     col_idx += 1
 
-                # 添加当前单元格
+                # Add current cell
                 expanded_row.append(cell['text'])
-                # 更新 rowspan 追踪器
+                # Update rowspan tracker
                 if cell['rowspan'] > 1:
                     rowspan_tracker[col_idx] = cell['rowspan'] - 1
                 col_idx += 1
 
-            # 补全因 rowspan 导致的剩余占位符
+            # Fill remaining placeholders caused by rowspan
             while col_idx < max_cols:
                 if rowspan_tracker[col_idx] > 0:
                     expanded_row.append(None)
@@ -89,11 +89,11 @@ def _html_table_to_markdown_rapid(html_table):
 
             expanded_rows.append(expanded_row)
 
-        # 将第一行视为表头
+        # Treat first row as header
         headers = expanded_rows[0]
         body_rows = expanded_rows[1:]
 
-        # 生成 Markdown 表格
+        # Generate Markdown table
         markdown = ''
         if headers:
             markdown += '| ' + ' | '.join(h if h else '' for h in headers) + ' |\n'
@@ -117,7 +117,7 @@ def create_nodes(parsed_result_path_list: List[Path]) -> List[List[BaseNode]]:
                 content_list = json.load(f)
                 nodes = []
                 for content in content_list:
-                    # 文本直接储存为文本节点
+                    # Text is directly stored as text node
                     if content.get("type") == "text":
                         text_content = content.get("text")
 
@@ -132,8 +132,8 @@ def create_nodes(parsed_result_path_list: List[Path]) -> List[List[BaseNode]]:
                             metadata=meta_info
                         )
                         nodes.append(text_node)
-                    # 公式储存为文本节点, 并在meta信息中储存图片链接
-                    # TODO(wangjintao): 把公式前后的段落组合到一起, 认为是一个完整的分段
+                    # Formula is stored as text node, and image link is stored in meta information
+                    # TODO(wangjintao): Combine paragraphs before and after the formula together, treating it as a complete segment
                     elif content.get("type") == "equation":
                         text_content = content.get("text")
                         image_path = content.get("img_path")
@@ -150,8 +150,8 @@ def create_nodes(parsed_result_path_list: List[Path]) -> List[List[BaseNode]]:
                             metadata=meta_info
                         )
                         nodes.append(text_node)
-                    # 表格储存为文本节点, 并在meta信息中储存图片链接
-                    # TODO(wangjintao): 把表格前后的段落组合到一起, 认为是一个完整的分段
+                    # Table is stored as text node, and image link is stored in meta information
+                    # TODO(wangjintao): Combine paragraphs before and after the table together, treating it as a complete segment
                     elif content.get("type") == "table":
                         table_body = content.get("table_body")
                         table_caption = ""
@@ -160,8 +160,8 @@ def create_nodes(parsed_result_path_list: List[Path]) -> List[List[BaseNode]]:
                         image_path = content.get("img_path")
                         full_image_path = (parsed_result_path / image_path).as_posix()
 
-                        # 把table_body从html格式转为markdown格式
-                        table_body_markdown = _html_table_to_markdown_rapid(table_body)
+                        # Convert table_body from HTML format to markdown format
+                        table_body_markdown = _convert_html_table_to_markdown(table_body)
                         table_content = table_body_markdown + "\n" + table_caption
 
                         meta_info = {
@@ -175,14 +175,14 @@ def create_nodes(parsed_result_path_list: List[Path]) -> List[List[BaseNode]]:
                             metadata=meta_info
                         )
                         nodes.append(text_node)
-                    # 图片储存为图片节点
+                    # Image is stored as image node
                     elif content.get("type") == "image":
                         image_caption = ""
                         for caption in content.get("image_caption"):
                             image_caption = image_caption + caption + "\n"
                         image_path = content.get("img_path")
                         full_image_path = (parsed_result_path / image_path).as_posix()
-                        # 用VLM把图片描述为文本, 通过文本进行嵌入
+                        # Use VLM to describe image as text, embed through text
                         with open(full_image_path, "rb") as f:
                             img_b64 = base64.b64encode(f.read()).decode("utf-8")
                         system_content = {
@@ -202,7 +202,7 @@ def create_nodes(parsed_result_path_list: List[Path]) -> List[List[BaseNode]]:
                                 },
                             ],
                         }
-                        image_content = request_vlm(system_content=system_content, user_content=user_content)
+                        image_content = generate_vlm_response(system_content=system_content, user_content=user_content)
                         image_content = image_caption + "\n" + image_content
 
                         meta_info = {
@@ -219,18 +219,18 @@ def create_nodes(parsed_result_path_list: List[Path]) -> List[List[BaseNode]]:
                 nodes_list.append(nodes)
 
         except Exception as e:
-            print(f"处理文件 {content_file} 时发生错误: {str(e)}")
+            print(f"Error processing file {content_file}: {str(e)}")
             continue
 
     return nodes_list
 
 def build_corpus(nodes_list: List[List[BaseNode]], persist_dir: Path):
     '''
-    创建语料库并嵌入
+    Create corpus and embed
     '''
     chroma_dir = persist_dir
-    chroma_dir.mkdir(exist_ok=True) # 创建持久化目录
-    db = chromadb.PersistentClient(path=str(chroma_dir)) # 创建ChromaDB客户端
+    chroma_dir.mkdir(exist_ok=True) # Create persistence directory
+    db = chromadb.PersistentClient(path=str(chroma_dir)) # Create ChromaDB client
 
     filename_list = []
 
@@ -239,45 +239,45 @@ def build_corpus(nodes_list: List[List[BaseNode]], persist_dir: Path):
     for filename, nodes in zip(filename_list, nodes_list):
         collection_name = filename.split(".")[0]
 
-        # 获取或创建集合
+        # Get or create collection
         collection = db.get_or_create_collection(collection_name)
 
-        # 创建向量存储
+        # Create vector store
         vector_store = ChromaVectorStore(chroma_collection=collection)
         storage_context = StorageContext.from_defaults(vector_store=vector_store)
 
-        # 创建索引
+        # Create index
         index = VectorStoreIndex(
             nodes=nodes,
             storage_context=storage_context,
             embed_model=embed_model
         )
-        print(f"构建语料库{collection_name}成功")
+        print(f"Successfully built corpus {collection_name}")
 
 def load_corpus(corpus_name: str, persist_dir: Path) -> VectorStoreIndex:
     '''
-    加载语料库
+    Load corpus
     '''
     db = chromadb.PersistentClient(path=str(persist_dir))
 
     try:
-        # 获取集合
+        # Get collection
         collection = db.get_collection(corpus_name)
 
-        # 创建向量存储
+        # Create vector store
         vector_store = ChromaVectorStore(chroma_collection=collection)
         storage_context = StorageContext.from_defaults(vector_store=vector_store)
 
-        # 加载索引
+        # Load index
         index = VectorStoreIndex(
-            nodes=[],  # 从存储中加载，不需要传入nodes
+            nodes=[],  # Load from storage, no need to pass nodes
             storage_context=storage_context,
             embed_model=embed_model
         )
         return index
 
     except Exception as e:
-        print(f"加载语料库{corpus_name}失败: {e}")
+        print(f"Failed to load corpus {corpus_name}: {e}")
 
 def list_collections(persist_dir: Path) -> List[str]:
     db = chromadb.PersistentClient(path=str(persist_dir))

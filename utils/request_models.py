@@ -3,30 +3,32 @@ from openai import OpenAI
 from dotenv import load_dotenv
 
 load_dotenv()
-dashscope_api_key               = os.getenv("DASHSCOPE_API_KEY")
-dashscope_base_url              = os.getenv("DASHSCOPE_BASE_URL")
-dashscope_llm_model_name        = os.getenv("DASHSCOPE_LLM_MODEL_NAME")
-dashscope_vlm_model_name        = os.getenv("DASHSCOPE_VLM_MODEL_NAME")
-dashscope_text_embed_model_name = os.getenv("DASHSCOPE_TEXT_EMBED_MODEL_NAME")
+ml_api_key = os.getenv("ML_API_KEY")
+ml_base_url = os.getenv("ML_BASE_URL")
+ml_llm_model_name = os.getenv("ML_LLM_MODEL_NAME")
+ml_vlm_model_name = os.getenv("ML_VLM_MODEL_NAME")
+ml_text_embed_model_name = os.getenv("ML_TEXT_EMBED_MODEL_NAME")
 
 client = OpenAI(
-    api_key=dashscope_api_key,
-    base_url=dashscope_base_url,
+    api_key=ml_api_key,
+    base_url=ml_base_url,
 )
 
-def request_vlm(
+
+def generate_vlm_response(
     system_content: dict,
     user_content: dict
 ) -> str:
-    #TODO(wangjintao): 支持流式响应
+    # TODO(wangjintao): Support streaming response
     completion = client.chat.completions.create(
-        model=dashscope_vlm_model_name,
+        model=ml_vlm_model_name,
         messages=[
             system_content,
             user_content
         ],
     )
     return completion.choices[0].message.content
+
 
 def request_llm():
     pass
